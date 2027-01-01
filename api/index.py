@@ -3,18 +3,32 @@ import yt_dlp
 
 app = Flask(__name__)
 
-@app.route('/extract')
-def extract():
+@app.route('/', defaults={'path': ''})
+@app.route('/<path:path>')
+def extract(path):
     url = request.args.get('url')
     if not url:
-        return jsonify({'error': 'No URL'}), 400
-    ydl_opts = {'format': 'best', 'quiet': True, 'no_warnings': True}
+        return jsonify({'status': 'Server is Running! Add ?url=LINK'}), 200
+    
+    ydl_opts = {
+        'format': 'best[protocol*=m3u8]/best[ext=mp4]/best',
+        'quiet': True,
+        'no_warnings': True,
+        'nocheckcertificate': True,
+        'http_headers': {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
+            'Accept-Language': 'en-US,en;q=0.9',
+        }
+    }
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=False)
-            return jsonify({'stream_url': info.get('url'), 'headers': info.get('http_headers', {})})
+            stream_url = info.get('url')
+            if not stream_url and 'entries' in info:
+                stream_url = info['entries'][0].get('url')
+            return jsonify({
+                'stream_url': stream_url,
+                'headers': info.get('http_headers', {})
+            })
     except Exception as e:
         return jsonify({'error': str(e)}), 500
-
-if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=8080)
